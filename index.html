@@ -31,6 +31,7 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
 .grid button{aspect-ratio:3/4;border-radius:10px;overflow:hidden;background:var(--card);border:1px solid var(--line);position:relative;padding:0}
 .grid img{width:100%;height:100%;object-fit:cover;display:block}
 .grid i{position:absolute;bottom:4px;left:4px;background:rgba(0,0,0,.65);color:#fff;font-style:normal;font-size:12px;padding:1px 7px;border-radius:8px}
+.inst{display:block;width:100%;margin-top:12px;height:44px;border-radius:12px;background:var(--card);border:1px solid var(--blue);color:var(--blue);font-weight:700}
 .empty{color:var(--mute);text-align:center;padding:36px 0}
 .cam{position:fixed;left:16px;right:16px;bottom:16px;max-width:528px;margin:0 auto;height:64px;border-radius:18px;background:var(--blue);color:#fff;font-size:20px;font-weight:800;box-shadow:0 6px 20px rgba(0,0,0,.25)}
 .cam:active{transform:scale(.98)}
@@ -52,13 +53,14 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
     <label class="day"><span id="dayLabel"></span><input type="date" id="datePick"></label>
     <button class="arrow" id="next" aria-label="Next day">&#8250;</button>
   </div>
-  <div class="hero"><b id="cDay">0</b><span>orders</span></div>
+  <button class="inst" id="install" hidden>Install app on your phone</button>
+  <div class="hero"><b id="cDay">0</b><span>Orders</span></div>
   <div class="stats">
     <div><b id="cWeek">0</b><small>This week (from Sat)</small></div>
     <div><b id="cMonth">0</b><small>This month</small></div>
   </div>
   <div class="grid" id="grid"></div>
-  <div class="empty" id="empty" hidden>No orders on this day</div>
+  <div class="empty" id="empty" hidden>No Orders on this day</div>
 </main>
 
 <button class="cam" id="cam">Take Order</button>
@@ -103,7 +105,7 @@ function remove(id){return new Promise(function(res){
 function startOfDay(d){return new Date(d.getFullYear(),d.getMonth(),d.getDate())}
 function pad(n){return n<10?'0'+n:''+n}
 function toInput(d){return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())}
-function fmtDay(d){return d.toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'})}
+function fmtDay(d){return d.toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'short'})}
 function fmtTime(t){return new Date(t).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})}
 function dayItems(){var s=startOfDay(sel).getTime();return items.filter(function(o){return o.ts>=s&&o.ts<s+864e5}).sort(function(a,b){return a.ts-b.ts})}
 
@@ -135,7 +137,7 @@ $('datePick').onchange=function(e){var v=e.target.value;if(!v)return;var p=v.spl
 
 function save(dataUrl){
   put({ts:Date.now(),img:dataUrl}).then(function(rec){
-    items.push(rec);sel=new Date();render();toast('Saved: order '+dayItems().length);
+    items.push(rec);sel=new Date();render();toast('Saved: Order '+dayItems().length);
   });
 }
 function shrink(f){
@@ -175,6 +177,10 @@ var sx=0;
 $('view').addEventListener('touchstart',function(e){sx=e.touches[0].clientX},{passive:true});
 $('view').addEventListener('touchend',function(e){var dx=e.changedTouches[0].clientX-sx;if(Math.abs(dx)>60)go(dx<0?1:-1)});
 
+var dp=null;
+window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();dp=e;$('install').hidden=false});
+window.addEventListener('appinstalled',function(){$('install').hidden=true;dp=null});
+$('install').onclick=function(){if(dp){dp.prompt();dp=null;$('install').hidden=true}};
 if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').catch(function(){})}
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
 openDB().then(loadAll).then(function(a){items=a;render();if(mem)toast('Storage unavailable: photos will be lost on close')});

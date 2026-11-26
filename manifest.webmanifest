@@ -1,9 +1,11 @@
 {
   "name": "My Orders",
   "short_name": "Orders",
+  "id": "./",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
+  "prefer_related_applications": false,
   "orientation": "portrait",
   "background_color": "#1a6dff",
   "theme_color": "#1a6dff",
