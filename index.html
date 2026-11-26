@@ -190,12 +190,12 @@ document.addEventListener('visibilitychange',function(){
   if(t!==lastToday){if(startOfDay(sel).getTime()===lastToday)sel=new Date();lastToday=t;render()}
 });
 var dp=null;
-function isInstalled(){try{return localStorage.getItem('installed')==='1'}catch(e){return false}}
-function markInstalled(){try{localStorage.setItem('installed','1')}catch(e){}$('install').hidden=true;dp=null}
-if((window.matchMedia&&matchMedia('(display-mode: standalone)').matches)||navigator.standalone){markInstalled()}
-window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();if(isInstalled())return;dp=e;$('install').hidden=false});
-window.addEventListener('appinstalled',markInstalled);
-$('install').onclick=function(){if(!dp)return;var p=dp;dp=null;$('install').hidden=true;p.prompt();if(p.userChoice)p.userChoice.then(function(c){if(c&&c.outcome==='accepted')markInstalled()})};
+try{localStorage.removeItem('installed')}catch(e){}
+function hideInstall(){$('install').hidden=true;dp=null}
+// Chrome only fires this event when the app is NOT installed, so the button shows only when installing is possible.
+window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();dp=e;$('install').hidden=!!(window.matchMedia&&matchMedia('(display-mode: standalone)').matches)});
+window.addEventListener('appinstalled',hideInstall);
+$('install').onclick=function(){if(!dp)return;var p=dp;dp=null;$('install').hidden=true;p.prompt()};
 if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').catch(function(){})}
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
 openDB().then(loadAll).then(function(a){items=a;render();if(mem)toast('Storage unavailable: photos will be lost on close')});
