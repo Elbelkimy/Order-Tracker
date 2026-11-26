@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>My Orders</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#1a6dff">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{--bg:#f1f3f2;--card:#fff;--ink:#16211c;--mute:#66736d;--line:#dde3e0;--blue:#1a6dff;--danger:#c0392b;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#101412;--card:#1a201d;--ink:#eef2f0;--mute:#93a09a;--line:#2b3430;--blue:#2f7dff;--danger:#ff6b5b;color-scheme:dark}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;min-height:100vh}
+main{max-width:560px;margin:0 auto;padding:16px 16px 110px}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
+.nav{display:flex;align-items:center;gap:8px}
+.nav .arrow{width:44px;height:44px;border-radius:12px;background:var(--card);border:1px solid var(--line);font-size:24px}
+.nav .day{flex:1;position:relative;height:44px;border-radius:12px;background:var(--card);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;font-weight:700}
+.nav input{position:absolute;inset:0;opacity:0;width:100%;height:100%}
+.hero{padding:22px 4px 6px;display:flex;align-items:baseline;justify-content:center;gap:10px}
+.hero b{font-size:84px;font-weight:800;line-height:1}
+.hero span{font-size:20px;color:var(--mute)}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0 22px}
+.stats div{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+.stats b{font-size:26px;font-weight:800;display:block;line-height:1.2}
+.stats small{color:var(--mute)}
+.stats div{text-align:center}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.grid button{aspect-ratio:3/4;border-radius:10px;overflow:hidden;background:var(--card);border:1px solid var(--line);position:relative;padding:0}
+.grid img{width:100%;height:100%;object-fit:cover;display:block}
+.grid i{position:absolute;bottom:4px;left:4px;background:rgba(0,0,0,.65);color:#fff;font-style:normal;font-size:12px;padding:1px 7px;border-radius:8px}
+.empty{color:var(--mute);text-align:center;padding:36px 0}
+.cam{position:fixed;left:16px;right:16px;bottom:16px;max-width:528px;margin:0 auto;height:64px;border-radius:18px;background:var(--blue);color:#fff;font-size:20px;font-weight:800;box-shadow:0 6px 20px rgba(0,0,0,.25)}
+.cam:active{transform:scale(.98)}
+.view{position:fixed;inset:0;background:#000;z-index:20;display:none;flex-direction:column;color:#fff}
+.view.on{display:flex}
+.view .top,.view .bot{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;gap:8px}
+.view .pic{flex:1;min-height:0;display:flex;align-items:center;justify-content:center}
+.view img{max-width:100%;max-height:100%;object-fit:contain}
+.view button{height:44px;padding:0 18px;border-radius:12px;background:rgba(255,255,255,.14);font-weight:700}
+.view .del.sure{background:var(--danger)}
+.toast{position:fixed;top:14px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 18px;border-radius:20px;font-weight:700;opacity:0;pointer-events:none;transition:opacity .2s;z-index:30}
+.toast.on{opacity:1}
+</style>
+</head>
+<body>
+<main>
+  <div class="nav">
+    <button class="arrow" id="prev" aria-label="Previous day">&#8249;</button>
+    <label class="day"><span id="dayLabel"></span><input type="date" id="datePick"></label>
+    <button class="arrow" id="next" aria-label="Next day">&#8250;</button>
+  </div>
+  <div class="hero"><b id="cDay">0</b><span>orders</span></div>
+  <div class="stats">
+    <div><b id="cWeek">0</b><small>This week (from Sat)</small></div>
+    <div><b id="cMonth">0</b><small>This month</small></div>
+  </div>
+  <div class="grid" id="grid"></div>
+  <div class="empty" id="empty" hidden>No orders on this day</div>
+</main>
+
+<button class="cam" id="cam">Take Order</button>
+<input type="file" id="file" accept="image/*" capture="environment" hidden>
+
+<div class="view" id="view">
+  <div class="top"><button id="close">Close</button><span id="pos"></span><button class="del" id="del">Delete</button></div>
+  <div class="pic"><img id="big" alt="Receipt"></div>
+  <div class="bot"><button id="vprev">Previous</button><span id="vtime"></span><button id="vnext">Next</button></div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+(function(){
+var $=function(i){return document.getElementById(i)};
+var db=null, items=[], sel=new Date(), viewIdx=-1, delArmed=false, mem=false;
+
+function openDB(){return new Promise(function(res){
+  try{var r=indexedDB.open('orders-app',1);
+    r.onupgradeneeded=function(){r.result.createObjectStore('o',{keyPath:'id',autoIncrement:true})};
+    r.onsuccess=function(){db=r.result;res()};
+    r.onerror=function(){mem=true;res()};
+  }catch(e){mem=true;res()}
+})}
+function loadAll(){return new Promise(function(res){
+  if(mem||!db){res([]);return}
+  try{var q=db.transaction('o').objectStore('o').getAll();
+    q.onsuccess=function(){res(q.result||[])};q.onerror=function(){res([])};
+  }catch(e){res([])}
+})}
+function put(rec){return new Promise(function(res){
+  if(mem||!db){rec.id=Date.now();res(rec);return}
+  try{var q=db.transaction('o','readwrite').objectStore('o').add(rec);
+    q.onsuccess=function(){rec.id=q.result;res(rec)};q.onerror=function(){mem=true;rec.id=Date.now();res(rec)};
+  }catch(e){mem=true;rec.id=Date.now();res(rec)}
+})}
+function remove(id){return new Promise(function(res){
+  if(mem||!db){res();return}
+  try{var t=db.transaction('o','readwrite');t.objectStore('o').delete(id);t.oncomplete=res;t.onerror=res}catch(e){res()}
+})}
+
+function startOfDay(d){return new Date(d.getFullYear(),d.getMonth(),d.getDate())}
+function pad(n){return n<10?'0'+n:''+n}
+function toInput(d){return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())}
+function fmtDay(d){return d.toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'})}
+function fmtTime(t){return new Date(t).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})}
+function dayItems(){var s=startOfDay(sel).getTime();return items.filter(function(o){return o.ts>=s&&o.ts<s+864e5}).sort(function(a,b){return a.ts-b.ts})}
+
+function render(){
+  var s=startOfDay(sel), st=s.getTime();
+  var dow=(s.getDay()+1)%7; // week starts on Saturday
+  var ws=new Date(s.getFullYear(),s.getMonth(),s.getDate()-dow).getTime(), we=ws+7*864e5;
+  var day=dayItems();
+  var wk=items.filter(function(o){return o.ts>=ws&&o.ts<we}).length;
+  var mo=items.filter(function(o){var d=new Date(o.ts);return d.getFullYear()===s.getFullYear()&&d.getMonth()===s.getMonth()}).length;
+  $('dayLabel').textContent=(st===startOfDay(new Date()).getTime()?'Today, ':'')+fmtDay(s);
+  $('datePick').value=toInput(s);
+  $('cDay').textContent=day.length;$('cWeek').textContent=wk;$('cMonth').textContent=mo;
+  var g=$('grid');g.innerHTML='';
+  day.forEach(function(o,i){
+    var b=document.createElement('button');
+    var im=document.createElement('img');im.src=o.img;im.alt='Order '+(i+1);
+    var n=document.createElement('i');n.textContent=i+1;
+    b.appendChild(im);b.appendChild(n);b.onclick=function(){openView(i)};g.appendChild(b);
+  });
+  $('empty').hidden=day.length>0;
+}
+function toast(t){var e=$('toast');e.textContent=t;e.classList.add('on');setTimeout(function(){e.classList.remove('on')},1500)}
+
+function shift(n){sel=new Date(sel.getFullYear(),sel.getMonth(),sel.getDate()+n);render()}
+$('prev').onclick=function(){shift(-1)};
+$('next').onclick=function(){shift(1)};
+$('datePick').onchange=function(e){var v=e.target.value;if(!v)return;var p=v.split('-');sel=new Date(+p[0],+p[1]-1,+p[2]);render()};
+
+function save(dataUrl){
+  put({ts:Date.now(),img:dataUrl}).then(function(rec){
+    items.push(rec);sel=new Date();render();toast('Saved: order '+dayItems().length);
+  });
+}
+function shrink(f){
+  var url=URL.createObjectURL(f), im=new Image();
+  im.onload=function(){
+    var r=Math.min(1,1000/Math.max(im.width,im.height));
+    var c=document.createElement('canvas');c.width=Math.round(im.width*r);c.height=Math.round(im.height*r);
+    c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(url);
+    save(c.toDataURL('image/jpeg',0.65));
+  };
+  im.onerror=function(){toast('Could not read the photo')};
+  im.src=url;
+}
+// capture=environment opens the phone camera directly
+$('cam').onclick=function(){$('file').click()};
+$('file').onchange=function(e){var f=e.target.files&&e.target.files[0];e.target.value='';if(f)shrink(f)};
+
+function openView(i){viewIdx=i;showView();$('view').classList.add('on')}
+function showView(){
+  var d=dayItems(),o=d[viewIdx];if(!o){$('view').classList.remove('on');return}
+  $('big').src=o.img;$('pos').textContent=(viewIdx+1)+' / '+d.length;$('vtime').textContent=fmtTime(o.ts);
+  delArmed=false;$('del').textContent='Delete';$('del').classList.remove('sure');
+}
+function go(n){var d=dayItems(),i=viewIdx+n;if(i<0||i>=d.length)return;viewIdx=i;showView()}
+$('vprev').onclick=function(){go(-1)};$('vnext').onclick=function(){go(1)};
+$('close').onclick=function(){$('view').classList.remove('on')};
+$('del').onclick=function(){
+  if(!delArmed){delArmed=true;$('del').textContent='Tap to confirm';$('del').classList.add('sure');return}
+  var o=dayItems()[viewIdx];if(!o)return;
+  remove(o.id).then(function(){
+    items=items.filter(function(x){return x.id!==o.id});
+    var d=dayItems();if(!d.length){$('view').classList.remove('on')}else{viewIdx=Math.min(viewIdx,d.length-1);showView()}
+    render();toast('Deleted');
+  });
+};
+var sx=0;
+$('view').addEventListener('touchstart',function(e){sx=e.touches[0].clientX},{passive:true});
+$('view').addEventListener('touchend',function(e){var dx=e.changedTouches[0].clientX-sx;if(Math.abs(dx)>60)go(dx<0?1:-1)});
+
+if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').catch(function(){})}
+try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
+openDB().then(loadAll).then(function(a){items=a;render();if(mem)toast('Storage unavailable: photos will be lost on close')});
+})();
+</script>
+</body>
+</html>
